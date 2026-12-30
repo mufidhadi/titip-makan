@@ -3,6 +3,7 @@ let pollTimer = null;
 let countdownInterval = null;
 let suggestionsData = { tenants: [], menus: {}, prices: {}, prices_by_vendor: {} };
 let lastSavedOrder = null;
+let draftOrderItems = [];
 
 async function initApp() {
     setupQuickNames();
@@ -471,9 +472,136 @@ function escapeHtml(str) {
     return str.replace(/'/g, "\\'");
 }
 
-function buildWhatsAppUrl(userName, vendor, itemName, notes) {
+function escapeHtmlText(value) {
+    return String(value == null ? "" : value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
+function getCurrentItemDraft() {
+    const tenant = document.getElementById("input-tenant").value.trim();
+    const menu = document.getElementById("input-menu").value.trim();
+    if (!tenant || !menu) return null;
+    const notes = document.getElementById("input-notes").value.trim();
+    const priceInput = document.getElementById("input-price").value.trim();
+    const parsedPrice = priceInput ? parseInt(priceInput, 10) : 0;
+    return {
+        vendor: tenant,
+        item_name: menu,
+        variant: "",
+        notes: notes,
+        price: Number.isNaN(parsedPrice) || parsedPrice < 0 ? 0 : parsedPrice
+    };
+}
+
+function updateSubmitButtonLabel() {
+    const label = document.getElementById("btn-submit-order-label");
+    if (!label) return;
+    const editIdEl = document.getElementById("edit-order-id");
+    if (editIdEl && editIdEl.value) {
+        label.innerText = "Simpan Perubahan";
+        return;
+    }
+    const current = getCurrentItemDraft();
+    const totalCount = draftOrderItems.length + (current ? 1 : 0);
+    const totalAmount = draftOrderItems.reduce((sum, item) => sum + (item.price || 0), 0)
+        + (current ? (current.price || 0) : 0);
+    if (totalCount > 1) {
+        label.innerText = `Simpan ${totalCount} Menu${totalAmount > 0 ? ` • Rp ${totalAmount.toLocaleString("id-ID")}` : ""}`;
+    } else {
+        label.innerText = "Simpan Pesanan";
+    }
+}
+
+function removeDraftOrderItem(index) {
+    draftOrderItems.splice(index, 1);
+    renderDraftOrderItems();
+}
+
+function renderDraftOrderItems() {
+    const section = document.getElementById("order-draft-section");
+    const list = document.getElementById("order-draft-list");
+    const countEl = document.getElementById("draft-count");
+    const totalEl = document.getElementById("draft-total");
+    if (!section || !list) return;
+
+    if (!draftOrderItems.length) {
+        section.classList.add("hidden");
+        list.innerHTML = "";
+        updateSubmitButtonLabel();
+        return;
+    }
+
+    section.classList.remove("hidden");
+    if (countEl) countEl.innerText = draftOrderItems.length;
+    const total = draftOrderItems.reduce((sum, item) => sum + (item.price || 0), 0);
+    if (totalEl) totalEl.innerText = total > 0 ? `Total: Rp ${total.toLocaleString("id-ID")}` : "";
+
+    list.innerHTML = "";
+    draftOrderItems.forEach((item, index) => {
+        const li = document.createElement("li");
+        li.className = "flex items-start justify-between gap-2 rounded-lg bg-white border border-indigo-100 px-2.5 py-2 text-xs";
+
+        const info = document.createElement("div");
+        info.className = "min-w-0";
+        const title = document.createElement("p");
+        title.className = "font-semibold text-slate-800 break-words";
+        title.innerText = `${item.item_name} · ${item.vendor}`;
+        info.appendChild(title);
+        if (item.notes) {
+            const note = document.createElement("p");
+            note.className = "text-[11px] text-slate-500 italic break-words";
+            note.innerText = `Catatan: ${item.notes}`;
+            info.appendChild(note);
+        }
+
+        const right = document.createElement("div");
+        right.className = "flex items-center gap-1.5 flex-shrink-0";
+        const priceEl = document.createElement("span");
+        priceEl.className = "font-bold text-slate-900 text-[11px] whitespace-nowrap";
+        priceEl.innerText = item.price > 0 ? `Rp ${item.price.toLocaleString("id-ID")}` : "Belum di-set";
+        const removeBtn = document.createElement("button");
+        removeBtn.type = "button";
+        removeBtn.className = "w-6 h-6 flex items-center justify-center rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold transition";
+        removeBtn.title = "Hapus menu dari pesanan";
+        removeBtn.setAttribute("aria-label", `Hapus ${item.item_name}`);
+        removeBtn.innerText = "✕";
+        removeBtn.addEventListener("click", () => removeDraftOrderItem(index));
+        right.appendChild(priceEl);
+        right.appendChild(removeBtn);
+
+        li.appendChild(info);
+        li.appendChild(right);
+        list.appendChild(li);
+    });
+    updateSubmitButtonLabel();
+}
+
+function buildOrderNotificationText(userName, ordersInput) {
     const coordName = currentSession ? currentSession.coordinator_name : "Koordinator";
-    let text = `Halo kak ${coordName}, aku ${userName} sudah titip pesanan:\n• *${itemName}* (${vendor})${notes ? `\n• Catatan: ${notes}` : ""}\n\nTolong dicek ya kak, makasih! 🙏`;
+    const orders = Array.isArray(ordersInput) ? ordersInput : [ordersInput];
+    const lines = orders.map((order) => {
+        const notes = order.notes ? ` (Catatan: ${order.notes})` : "";
+        const price = order.price > 0 ? ` - Rp ${Number(order.price).toLocaleString("id-ID")}` : "";
+        return `• *${order.item_name}* (${order.vendor})${price}${notes}`;
+    });
+    const total = orders.reduce((sum, order) => sum + (Number(order.price) || 0), 0);
+    let text = `Halo kak ${coordName}, aku ${userName} sudah titip pesanan:\n${lines.join("\n")}`;
+    if (orders.length > 1 && total > 0) {
+        text += `\nTotal: Rp ${total.toLocaleString("id-ID")}`;
+    }
+    text += `\n\nTolong dicek ya kak, makasih! 🙏`;
+    return text;
+}
+
+function buildWhatsAppUrl(userName, ordersOrVendor, itemName, notes) {
+    const orders = Array.isArray(ordersOrVendor)
+        ? ordersOrVendor
+        : [{ vendor: ordersOrVendor, item_name: itemName, notes: notes, price: 0 }];
+    const text = buildOrderNotificationText(userName, orders);
 
     let phone = currentSession && currentSession.coordinator_phone ? currentSession.coordinator_phone.replace(/[^0-9]/g, "") : "";
     if (phone.startsWith("0")) {
@@ -540,6 +668,10 @@ window.openEditOrderModal = function(orderId, userName, vendor, itemName, notes,
     document.getElementById("input-notes").value = notes || "";
     document.getElementById("input-price").value = price > 0 ? price : "";
     
+    draftOrderItems = [];
+    renderDraftOrderItems();
+    const addAnotherBtn = document.getElementById("btn-add-another-menu");
+    if (addAnotherBtn) addAnotherBtn.classList.add("hidden");
     const label = document.getElementById("btn-submit-order-label");
     if (label) label.innerText = "Simpan Perubahan";
 
@@ -581,12 +713,16 @@ function setupModalHandlers() {
         // Reset modal to create mode
         document.getElementById("modal-title").innerHTML = "<span>🍜</span> Tambah Pesanan Baru";
         document.getElementById("edit-order-id").value = "";
-        const label = document.getElementById("btn-submit-order-label");
-        if (label) label.innerText = "Simpan Pesanan";
+        draftOrderItems = [];
+        renderDraftOrderItems();
+        const addAnotherBtn = document.getElementById("btn-add-another-menu");
+        if (addAnotherBtn) addAnotherBtn.classList.remove("hidden");
         document.getElementById("input-tenant").value = "";
         document.getElementById("input-menu").value = "";
         document.getElementById("input-notes").value = "";
         document.getElementById("input-price").value = "";
+        updateMenuDatalist();
+        updateSubmitButtonLabel();
 
         modal.classList.remove("hidden");
         modal.classList.add("flex");
@@ -681,15 +817,61 @@ function setupFormEventListeners() {
     tenantInput.addEventListener("input", () => {
         updateMenuDatalist();
         syncPriceWithTenant();
+        updateSubmitButtonLabel();
     });
     tenantInput.addEventListener("change", () => {
         updateMenuDatalist();
         syncPriceWithTenant();
+        updateSubmitButtonLabel();
     });
 
     const menuInput = document.getElementById("input-menu");
-    menuInput.addEventListener("input", handleMenuInput);
-    menuInput.addEventListener("change", handleMenuInput);
+    menuInput.addEventListener("input", () => {
+        handleMenuInput();
+        updateSubmitButtonLabel();
+    });
+    menuInput.addEventListener("change", () => {
+        handleMenuInput();
+        updateSubmitButtonLabel();
+    });
+
+    ["input-notes", "input-price"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) {
+            el.addEventListener("input", updateSubmitButtonLabel);
+            el.addEventListener("change", updateSubmitButtonLabel);
+        }
+    });
+
+    const addAnotherBtn = document.getElementById("btn-add-another-menu");
+    if (addAnotherBtn) {
+        addAnotherBtn.addEventListener("click", () => {
+            const tenant = document.getElementById("input-tenant").value.trim();
+            const menu = document.getElementById("input-menu").value.trim();
+            if (!tenant) {
+                showToast("Harap isi nama tenant / warung terlebih dahulu!", "warning");
+                document.getElementById("input-tenant").focus();
+                return;
+            }
+            if (!menu) {
+                showToast("Harap isi menu pesanan terlebih dahulu!", "warning");
+                document.getElementById("input-menu").focus();
+                return;
+            }
+            const item = getCurrentItemDraft();
+            if (!item) return;
+            draftOrderItems.push(item);
+
+            document.getElementById("input-tenant").value = "";
+            document.getElementById("input-menu").value = "";
+            document.getElementById("input-notes").value = "";
+            document.getElementById("input-price").value = "";
+            updateMenuDatalist();
+            renderDraftOrderItems();
+            document.getElementById("input-tenant").focus();
+            showToast(`Menu ditambahkan (${draftOrderItems.length} antrean). Isi menu lain atau klik Simpan.`, "success");
+        });
+    }
 
     const wheelOpenItemBtn = document.getElementById("wheel-open-item");
     if (wheelOpenItemBtn) {
@@ -735,23 +917,22 @@ function setupFormEventListeners() {
             document.getElementById("input-username").focus();
             return;
         }
-        if (!tenant) {
-            showToast("Harap isi nama tenant / warung!", "warning");
-            document.getElementById("input-tenant").focus();
-            return;
-        }
-        if (!menu) {
-            showToast("Harap isi menu pesanan!", "warning");
-            document.getElementById("input-menu").focus();
-            return;
-        }
-
-        saveUsername(username);
 
         const editOrderId = document.getElementById("edit-order-id").value;
         const submitBtn = document.getElementById("btn-submit-order");
 
         if (editOrderId) {
+            if (!tenant) {
+                showToast("Harap isi nama tenant / warung!", "warning");
+                document.getElementById("input-tenant").focus();
+                return;
+            }
+            if (!menu) {
+                showToast("Harap isi menu pesanan!", "warning");
+                document.getElementById("input-menu").focus();
+                return;
+            }
+            saveUsername(username);
             submitBtn.disabled = true;
             submitBtn.innerText = "Memperbarui...";
             try {
@@ -781,92 +962,159 @@ function setupFormEventListeners() {
                 showToast("Terjadi kesalahan jaringan.", "error");
             } finally {
                 submitBtn.disabled = false;
-                const label = document.getElementById("btn-submit-order-label");
-                if (label) label.innerText = "Simpan Pesanan";
+                submitBtn.innerHTML = '<span>💾</span> <span id="btn-submit-order-label">Simpan Pesanan</span>';
+                updateSubmitButtonLabel();
             }
             return;
         }
 
-        submitBtn.disabled = true;
-        submitBtn.innerText = "Menyimpan...";
-
-        try {
-            const resp = await fetch(`/api/v1/sessions/${currentSession.id}/orders`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    user_name: username,
-                    vendor: tenant,
-                    item_name: menu,
-                    variant: "",
-                    notes: notes,
-                    price: price
-                })
-            });
-
-            if (!resp.ok) {
-                const err = await resp.json();
-                showToast(`Gagal: ${err.detail || "Gagal menyimpan pesanan"}`, "error");
+        const hasPartialItemFields = Boolean(tenant || menu || notes || priceInput);
+        if (hasPartialItemFields) {
+            if (!tenant) {
+                showToast("Harap isi nama tenant / warung!", "warning");
+                document.getElementById("input-tenant").focus();
                 return;
             }
+            if (!menu) {
+                showToast("Harap isi menu pesanan!", "warning");
+                document.getElementById("input-menu").focus();
+                return;
+            }
+        }
 
-            const savedOrder = await resp.json();
-            lastSavedOrder = savedOrder;
+        const itemsToSubmit = [...draftOrderItems];
+        if (hasPartialItemFields) {
+            itemsToSubmit.push({
+                vendor: tenant,
+                item_name: menu,
+                variant: "",
+                notes: notes,
+                price: Number.isNaN(price) || price < 0 ? 0 : price
+            });
+        }
+        if (!itemsToSubmit.length) {
+            showToast("Tambahkan minimal satu menu terlebih dahulu!", "warning");
+            document.getElementById("input-tenant").focus();
+            return;
+        }
 
+        saveUsername(username);
+
+        submitBtn.disabled = true;
+        submitBtn.innerText = itemsToSubmit.length > 1 ? `Menyimpan ${itemsToSubmit.length} menu...` : "Menyimpan...";
+
+        try {
+            let savedOrders = [];
+            if (itemsToSubmit.length === 1) {
+                const single = itemsToSubmit[0];
+                const resp = await fetch(`/api/v1/sessions/${currentSession.id}/orders`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        user_name: username,
+                        vendor: single.vendor,
+                        item_name: single.item_name,
+                        variant: single.variant || "",
+                        notes: single.notes || "",
+                        price: single.price || 0
+                    })
+                });
+                if (!resp.ok) {
+                    const err = await resp.json().catch(() => ({}));
+                    showToast(`Gagal: ${err.detail || "Gagal menyimpan pesanan"}`, "error");
+                    return;
+                }
+                savedOrders = [await resp.json()];
+            } else {
+                const resp = await fetch(`/api/v1/sessions/${currentSession.id}/orders/batch`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        user_name: username,
+                        items: itemsToSubmit
+                    })
+                });
+                if (!resp.ok) {
+                    const err = await resp.json().catch(() => ({}));
+                    showToast(`Gagal: ${err.detail || "Gagal menyimpan pesanan"}`, "error");
+                    return;
+                }
+                const batch = await resp.json();
+                savedOrders = batch.orders || [];
+            }
+
+            lastSavedOrder = savedOrders[savedOrders.length - 1] || null;
+            draftOrderItems = [];
+            renderDraftOrderItems();
+            document.getElementById("input-tenant").value = "";
             document.getElementById("input-menu").value = "";
             document.getElementById("input-notes").value = "";
             document.getElementById("input-price").value = "";
+            updateMenuDatalist();
 
             await loadOrders();
             await fetchSuggestions();
 
-            showSuccessNotificationStep(savedOrder);
-            showToast("Pesanan tersimpan! Silakan beri notif ke koordinator.", "success");
+            showSuccessNotificationStep(savedOrders);
+            showToast(
+                savedOrders.length > 1
+                    ? `${savedOrders.length} menu tersimpan sekaligus! Silakan beri notif ke koordinator.`
+                    : "Pesanan tersimpan! Silakan beri notif ke koordinator.",
+                "success"
+            );
 
         } catch (err) {
             console.error("Error saving order:", err);
             showToast("Terjadi kesalahan jaringan.", "error");
         } finally {
             submitBtn.disabled = false;
-            submitBtn.innerHTML = "<span>💾</span> Simpan Pesanan";
+            submitBtn.innerHTML = '<span>💾</span> <span id="btn-submit-order-label">Simpan Pesanan</span>';
+            updateSubmitButtonLabel();
         }
     });
 }
 
-function showSuccessNotificationStep(order) {
+function showSuccessNotificationStep(ordersInput) {
+    const orders = Array.isArray(ordersInput) ? ordersInput : [ordersInput];
+    const firstOrder = orders[0];
     document.getElementById("modal-step-form").classList.add("hidden");
     const successStep = document.getElementById("modal-step-success");
     successStep.classList.remove("hidden");
+
+    const totalAmount = orders.reduce((sum, order) => sum + (Number(order.price) || 0), 0);
+    const itemsHtml = orders.map((order) => `
+        <div class="flex justify-between items-start gap-2">
+            <div class="min-w-0">
+                <p class="font-semibold text-indigo-700 break-words">${escapeHtmlText(order.item_name)} <span class="text-slate-500 font-normal">(${escapeHtmlText(order.vendor)})</span></p>
+                ${order.notes ? `<p class="text-[11px] text-slate-500 italic break-words">"${escapeHtmlText(order.notes)}"</p>` : ""}
+            </div>
+            <span class="font-semibold text-slate-900 whitespace-nowrap">${order.price > 0 ? `Rp ${order.price.toLocaleString("id-ID")}` : "Belum di-set"}</span>
+        </div>
+    `).join("");
 
     const preview = document.getElementById("order-success-preview");
     preview.innerHTML = `
         <div class="flex justify-between border-b border-slate-200 pb-1.5">
             <span class="text-slate-500">Pemesan:</span>
-            <span class="font-bold text-slate-800">${order.user_name}</span>
+            <span class="font-bold text-slate-800">${escapeHtmlText(firstOrder.user_name)}</span>
         </div>
-        <div class="flex justify-between border-b border-slate-200 pb-1.5">
-            <span class="text-slate-500">Tenant &amp; Menu:</span>
-            <span class="font-semibold text-indigo-700">${order.vendor} - ${order.item_name}</span>
+        <div class="space-y-1.5 border-b border-slate-200 pb-1.5">
+            <p class="text-slate-500">${orders.length > 1 ? `Menu (${orders.length}):` : "Tenant & Menu:"}</p>
+            ${itemsHtml}
         </div>
-        ${order.notes ? `
-        <div class="flex justify-between border-b border-slate-200 pb-1.5">
-            <span class="text-slate-500">Catatan:</span>
-            <span class="font-medium text-slate-700 italic">"${order.notes}"</span>
-        </div>` : ''}
         <div class="flex justify-between pt-1">
-            <span class="text-slate-500">Biaya:</span>
-            <span class="font-bold text-slate-900">${order.price > 0 ? `Rp ${order.price.toLocaleString("id-ID")}` : 'Belum di-set (Diisi Koordinator)'}</span>
+            <span class="text-slate-500">${orders.length > 1 ? "Total:" : "Biaya:"}</span>
+            <span class="font-bold text-slate-900">${totalAmount > 0 ? `Rp ${totalAmount.toLocaleString("id-ID")}` : "Belum di-set (Diisi Koordinator)"}</span>
         </div>
     `;
 
-    const waUrl = buildWhatsAppUrl(order.user_name, order.vendor, order.item_name, order.notes);
+    const waUrl = buildWhatsAppUrl(firstOrder.user_name, orders);
     const waBtn = document.getElementById("btn-wa-notify-coordinator");
     waBtn.href = waUrl;
 
     const copyBtn = document.getElementById("btn-copy-wa-msg");
     copyBtn.onclick = async () => {
-        const coordName = currentSession ? currentSession.coordinator_name : "Koordinator";
-        const text = `Halo kak ${coordName}, aku ${order.user_name} sudah titip pesanan:\n• ${order.item_name} (${order.vendor})${order.notes ? ` (Catatan: ${order.notes})` : ""}. Tolong dicek ya kak!`;
+        const text = buildOrderNotificationText(firstOrder.user_name, orders);
         await navigator.clipboard.writeText(text);
         showToast("Teks notifikasi WhatsApp disalin!", "success");
     };

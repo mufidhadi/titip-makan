@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import Dict, List, Optional
 from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -34,6 +34,36 @@ class OrderRepository:
         await self.db.commit()
         await self.db.refresh(order)
         return order
+
+    async def create_many(self, rows: List[Dict]) -> List[OrderItem]:
+        """Persist multiple order rows in a single atomic commit."""
+        if not rows:
+            return []
+        now = datetime.now(timezone.utc)
+        orders = [
+            OrderItem(
+                session_id=row["session_id"],
+                user_name=row["user_name"],
+                vendor=row["vendor"],
+                item_name=row["item_name"],
+                variant=row.get("variant", ""),
+                notes=row.get("notes", ""),
+                price=row.get("price", 0),
+                is_paid=False,
+                payment_status="UNPAID",
+                created_at=now,
+            )
+            for row in rows
+        ]
+        self.db.add_all(orders)
+        try:
+            await self.db.commit()
+        except Exception:
+            await self.db.rollback()
+            raise
+        for order in orders:
+            await self.db.refresh(order)
+        return orders
 
     async def get_by_id(self, order_id: int) -> Optional[OrderItem]:
         result = await self.db.execute(select(OrderItem).where(OrderItem.id == order_id))

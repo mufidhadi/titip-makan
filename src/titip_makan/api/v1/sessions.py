@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from titip_makan.core.database import get_db
 from titip_makan.core.config import settings
 from titip_makan.schemas.session import SessionCreate, SessionOut, SessionCutoffUpdate, PaginatedSessions
-from titip_makan.schemas.order import SessionSummary, OrderCreate, OrderOut
+from titip_makan.schemas.order import SessionSummary, OrderBatchCreate, OrderBatchOut, OrderCreate, OrderOut
 from titip_makan.services.session_service import SessionService
 from titip_makan.services.order_service import OrderService
 
@@ -127,6 +127,19 @@ async def add_order(session_id: int, data: OrderCreate, db: AsyncSession = Depen
         return await service.create_order(session_id, data)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+@router.post("/{session_id}/orders/batch", response_model=OrderBatchOut, status_code=status.HTTP_201_CREATED)
+async def add_orders_batch(session_id: int, data: OrderBatchCreate, db: AsyncSession = Depends(get_db)):
+    service = OrderService(db)
+    try:
+        orders = await service.create_orders(session_id, data)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return OrderBatchOut(
+        count=len(orders),
+        total_amount=sum(order.price for order in orders),
+        orders=orders,
+    )
 
 @router.get("/{session_id}/summary", response_model=SessionSummary)
 async def get_summary(session_id: int, db: AsyncSession = Depends(get_db)):

@@ -4,7 +4,7 @@ from typing import List, Optional, Dict
 from sqlalchemy.ext.asyncio import AsyncSession
 from titip_makan.repositories.order_repository import OrderRepository
 from titip_makan.repositories.session_repository import SessionRepository
-from titip_makan.schemas.order import OrderCreate, OrderOut, AggregatedItem, SessionSummary, UnpaidUserItem, OrderUpdate
+from titip_makan.schemas.order import OrderBatchCreate, OrderCreate, OrderOut, AggregatedItem, SessionSummary, UnpaidUserItem, OrderUpdate
 from titip_makan.models.order import OrderItem
 from titip_makan.core.catalog import MASTER_CATALOG, normalize_vendor
 
@@ -29,11 +29,11 @@ class OrderService:
             created_at=order.created_at
         )
 
-    async def create_order(self, session_id: int, data: OrderCreate) -> OrderOut:
+    async def _get_open_session_for_order(self, session_id: int):
         session = await self.session_repo.get_by_id(session_id)
         if not session:
             raise ValueError(f"Session with ID {session_id} not found")
-        
+
         if session.status != "OPEN":
             raise ValueError("Session is closed. No new orders can be submitted.")
 
@@ -43,10 +43,22 @@ class OrderService:
             if now > cutoff:
                 await self.session_repo.close(session_id)
                 raise ValueError("Session order deadline has passed.")
+        return session
 
-        clean_vendor = normalize_vendor(data.vendor)
-        clean_item = data.item_name.strip()
-        clean_price = data.price or 0
+    def _prepare_order_fields(
+        self,
+        vendor: str,
+        item_name: str,
+        variant: Optional[str] = None,
+        notes: Optional[str] = None,
+        price: Optional[int] = None,
+    ) -> Dict:
+        clean_vendor = normalize_vendor(vendor)
+        clean_item = (item_name or "").strip()
+        if not clean_vendor or not clean_item:
+            raise ValueError("Vendor and item name are required.")
+
+        clean_price = price or 0
         if clean_price <= 0 and clean_vendor in MASTER_CATALOG:
             v_catalog = MASTER_CATALOG[clean_vendor]
             if clean_item in v_catalog:
@@ -55,16 +67,43 @@ class OrderService:
                 clean_item = f"{clean_vendor} {clean_item}"
                 clean_price = v_catalog[clean_item]
 
+        return {
+            "vendor": clean_vendor,
+            "item_name": clean_item,
+            "variant": variant.strip() if variant else "",
+            "notes": notes.strip() if notes else "",
+            "price": clean_price,
+        }
+
+    async def create_order(self, session_id: int, data: OrderCreate) -> OrderOut:
+        await self._get_open_session_for_order(session_id)
+        user_name = (data.user_name or "").strip()
+        if not user_name:
+            raise ValueError("User name is required.")
+        fields = self._prepare_order_fields(data.vendor, data.item_name, data.variant, data.notes, data.price)
         order = await self.order_repo.create(
             session_id=session_id,
-            user_name=data.user_name.strip(),
-            vendor=clean_vendor,
-            item_name=clean_item,
-            variant=data.variant.strip() if data.variant else "",
-            notes=data.notes.strip() if data.notes else "",
-            price=clean_price
+            user_name=user_name,
+            **fields,
         )
         return self._to_schema(order)
+
+    async def create_orders(self, session_id: int, data: OrderBatchCreate) -> List[OrderOut]:
+        """Create several menu rows for one user in a single submission (atomic)."""
+        await self._get_open_session_for_order(session_id)
+        user_name = (data.user_name or "").strip()
+        if not user_name:
+            raise ValueError("User name is required.")
+
+        rows = []
+        for item in data.items:
+            fields = self._prepare_order_fields(
+                item.vendor, item.item_name, item.variant, item.notes, item.price
+            )
+            rows.append({"session_id": session_id, "user_name": user_name, **fields})
+
+        orders = await self.order_repo.create_many(rows)
+        return [self._to_schema(order) for order in orders]
 
 
     async def get_orders_by_session(self, session_id: int) -> List[OrderOut]:

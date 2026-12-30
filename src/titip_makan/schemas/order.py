@@ -17,6 +17,17 @@ class OrderCreate(BaseModel):
     notes: Optional[str] = Field(default="", examples=["Tanpa daun bawang"])
     price: Optional[int] = Field(default=0, ge=0, examples=[15000])
 
+class OrderItemCreate(BaseModel):
+    vendor: str = Field(..., min_length=1, examples=["Babun"])
+    item_name: str = Field(..., min_length=1, examples=["Nasi Ayam Bakar"])
+    variant: Optional[str] = Field(default="", examples=[""])
+    notes: Optional[str] = Field(default="", examples=["Tanpa sambal"])
+    price: Optional[int] = Field(default=0, ge=0, examples=[22000])
+
+class OrderBatchCreate(BaseModel):
+    user_name: str = Field(..., min_length=1, examples=["Amal"])
+    items: List[OrderItemCreate] = Field(..., min_length=1, max_length=20)
+
 class OrderOut(BaseModel):
     id: int
     session_id: int
@@ -35,6 +46,11 @@ class OrderOut(BaseModel):
     @field_serializer("created_at")
     def serialize_dt(self, dt: Optional[datetime]) -> Optional[str]:
         return serialize_utc(dt)
+
+class OrderBatchOut(BaseModel):
+    count: int
+    total_amount: int
+    orders: List[OrderOut]
 
 class OrderPaymentUpdate(BaseModel):
     is_paid: Optional[bool] = None

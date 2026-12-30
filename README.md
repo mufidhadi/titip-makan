@@ -29,6 +29,9 @@ Platform internal pemesanan titip makan bersama untuk tim MTN CORE. Dirancang un
    - Di halaman Pesan Makan, tiap anggota bisa menyimpan daftar menu favoritnya sendiri dan mengaktifkan auto pesan.
    - Setiap hari kerja, saat sesi harian dibuka, sistem memilih 1 menu secara acak dari daftar tersebut dan memasukkannya sebagai pesanan (catatan `🎲 auto random`, harga dari katalog).
    - Dilewati jika anggota sudah pesan manual di sesi itu; pesanan auto yang dibatalkan tidak dimasukkan ulang.
+9. **Pesan Beberapa Menu Sekaligus:**
+   - Di modal pemesanan, klik **Tambah Menu Lain** untuk memasukkan beberapa menu ke daftar pesanan (dengan total otomatis), lalu simpan semuanya dalam satu kali kirim.
+   - Menu yang masih diketik di form juga ikut terkirim bersama daftar; notifikasi WhatsApp dan rekap berisi semua menu beserta total harga.
 
 ---
 
