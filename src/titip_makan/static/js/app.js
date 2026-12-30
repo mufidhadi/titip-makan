@@ -858,18 +858,23 @@ function setupFormEventListeners() {
                 document.getElementById("input-menu").focus();
                 return;
             }
+            if (draftOrderItems.length >= 20) {
+                showToast("Maksimal 20 menu dalam satu pesanan.", "warning");
+                return;
+            }
             const item = getCurrentItemDraft();
             if (!item) return;
             draftOrderItems.push(item);
 
-            document.getElementById("input-tenant").value = "";
+            // Keep the current tenant so adding another menu from the same warung only needs the menu name.
             document.getElementById("input-menu").value = "";
             document.getElementById("input-notes").value = "";
             document.getElementById("input-price").value = "";
             updateMenuDatalist();
             renderDraftOrderItems();
-            document.getElementById("input-tenant").focus();
-            showToast(`Menu ditambahkan (${draftOrderItems.length} antrean). Isi menu lain atau klik Simpan.`, "success");
+            document.getElementById("input-menu").focus();
+            showToast(`Menu ditambahkan (${draftOrderItems.length} menu). Isi menu lain atau klik Simpan.`, "success");
+            // Tenant stays filled for quick same-warung orders; change it if the next menu is from another tenant.
         });
     }
 
@@ -968,8 +973,10 @@ function setupFormEventListeners() {
             return;
         }
 
-        const hasPartialItemFields = Boolean(tenant || menu || notes || priceInput);
-        if (hasPartialItemFields) {
+        // A leftover tenant alone (after "Tambah Menu Lain") must not block submitting the draft.
+        const currentLineStarted = Boolean(menu || notes || priceInput || !draftOrderItems.length);
+        let currentItem = null;
+        if (currentLineStarted) {
             if (!tenant) {
                 showToast("Harap isi nama tenant / warung!", "warning");
                 document.getElementById("input-tenant").focus();
@@ -980,17 +987,18 @@ function setupFormEventListeners() {
                 document.getElementById("input-menu").focus();
                 return;
             }
-        }
-
-        const itemsToSubmit = [...draftOrderItems];
-        if (hasPartialItemFields) {
-            itemsToSubmit.push({
+            currentItem = {
                 vendor: tenant,
                 item_name: menu,
                 variant: "",
                 notes: notes,
                 price: Number.isNaN(price) || price < 0 ? 0 : price
-            });
+            };
+        }
+
+        const itemsToSubmit = [...draftOrderItems];
+        if (currentItem) {
+            itemsToSubmit.push(currentItem);
         }
         if (!itemsToSubmit.length) {
             showToast("Tambahkan minimal satu menu terlebih dahulu!", "warning");

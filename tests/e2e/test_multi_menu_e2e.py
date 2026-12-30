@@ -53,12 +53,17 @@ async def test_multi_menu_order_in_one_submission(live_server):
         assert "Nasi Ayam Bakar" in draft_text
         assert "Babun" in draft_text
         assert "pedas" in draft_text
-        # Item fields cleared, username kept
-        assert await page.input_value("#input-tenant") == ""
+        # Item fields cleared but tenant kept for quick same-warung next item, username kept
+        assert await page.input_value("#input-tenant") == "Babun"
         assert await page.input_value("#input-menu") == ""
         assert await page.input_value("#input-notes") == ""
         assert await page.input_value("#input-price") == ""
         assert await page.input_value("#input-username") == "Rapat"
+        # Toast is purely informational and must not intercept taps on the modal buttons
+        toast_pointer_events = await page.evaluate(
+            "() => getComputedStyle(document.querySelector('#toast-container > div')).pointerEvents"
+        )
+        assert toast_pointer_events == "none"
 
         # Item 2 -> queue
         await page.fill("#input-tenant", "Babun")

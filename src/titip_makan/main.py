@@ -30,6 +30,16 @@ app = FastAPI(
     lifespan=lifespan
 )
 
+
+@app.middleware("http")
+async def prevent_stale_frontend_cache(request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache, must-revalidate"
+    elif "text/html" in response.headers.get("content-type", ""):
+        response.headers["Cache-Control"] = "no-cache, must-revalidate"
+    return response
+
 BASE_DIR = Path(__file__).resolve().parent
 static_dir = BASE_DIR / "static"
 static_dir.mkdir(parents=True, exist_ok=True)

@@ -296,7 +296,7 @@
                         <p class="text-xs font-bold text-indigo-800">🧺 Menu dalam Pesanan Ini (<span id="draft-count">0</span>)</p>
                         <span id="draft-total" class="text-[11px] font-semibold text-indigo-700"></span>
                     </div>
-                    <ul id="order-draft-list" class="space-y-1.5"></ul>
+                    <ul id="order-draft-list" class="space-y-1.5" aria-live="polite"></ul>
                     <p class="text-[10px] text-indigo-600/80">Semua menu di atas dikirim sekaligus saat kamu klik Simpan Pesanan.</p>
                 </div>
 
@@ -355,7 +355,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/wheel.js"></script>
-<script src="/static/js/app.js"></script>
-<script src="/static/js/auto_order.js"></script>
+<script src="{{ asset_url('js/wheel.js') }}"></script>
+<script src="{{ asset_url('js/app.js') }}"></script>
+<script src="{{ asset_url('js/auto_order.js') }}"></script>
 {% endblock %}

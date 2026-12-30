@@ -12,6 +12,19 @@ router = APIRouter(include_in_schema=False)
 BASE_DIR = Path(__file__).resolve().parent.parent
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 
+
+def asset_url(filename: str) -> str:
+    """Return a cache-busting URL for a static asset based on its file mtime."""
+    path = BASE_DIR / "static" / filename
+    try:
+        version = int(path.stat().st_mtime)
+    except OSError:
+        version = 0
+    return f"/static/{filename}?v={version}"
+
+
+templates.env.globals["asset_url"] = asset_url
+
 @router.get("/", response_class=HTMLResponse)
 async def home_view(request: Request, db: AsyncSession = Depends(get_db)):
     service = SessionService(db)
