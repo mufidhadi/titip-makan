@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     mufid_personal_chat_id: str = "6285740130359@c.us"
     app_public_url: str = "https://titip-irzi.masmuf.cloud"
     waha_notify_group: bool = True
+    early_order_open_hour: int = 8
+    daily_cutoff_hour: int = 10
+    daily_cutoff_minute: int = 30
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 

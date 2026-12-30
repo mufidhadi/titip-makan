@@ -30,6 +30,24 @@ def test_format_session_announcement():
     assert "https://titip-irzi.masmuf.cloud" in msg
     assert "gopay ke +62 815-1382-5480" in msg
 
+def test_format_session_announcement_includes_early_order_window():
+    session = SessionOut(
+        id=2,
+        title="Titip Makan Siang - Selasa, 8 September 2026",
+        status="OPEN",
+        coordinator_name="Irzi",
+        vendor_options=["Babun"],
+        cutoff_at=datetime(2026, 9, 8, 3, 30, tzinfo=timezone.utc),  # 10:30 WIB
+        created_at=datetime(2026, 9, 8, 1, 0, tzinfo=timezone.utc),  # 08:00 WIB
+        orders=[]
+    )
+
+    msg = format_session_announcement(session, public_url="https://titip-irzi.masmuf.cloud")
+    assert "Early Order" in msg
+    assert "10:00 WIB" in msg
+    assert "10:30 WIB" in msg
+
+
 @pytest.mark.asyncio
 async def test_notification_service_routes_to_personal_wa_in_development():
     service = NotificationService(

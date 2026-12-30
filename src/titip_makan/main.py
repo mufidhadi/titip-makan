@@ -16,7 +16,7 @@ from titip_makan.services.scheduler_service import SchedulerService
 async def lifespan(app: FastAPI):
     # Startup: ensure database tables exist
     await init_db()
-    # Start automated weekday 10:00 WIB session scheduler
+    # Start automated weekday early-order session scheduler (08:00 WIB open, 10:30 WIB cutoff)
     scheduler = SchedulerService()
     await scheduler.start()
     yield

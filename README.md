@@ -22,7 +22,10 @@ Platform internal pemesanan titip makan bersama untuk tim MTN CORE. Dirancang un
    - Tombol satu-klik untuk menyalin rekap rapi berformat markdown WhatsApp ke clipboard, siap di-paste ke grup MTN CORE.
 6. **Batas Waktu Otomatis (*Cut-off Timer*):**
    - Sesi otomatis terkunci saat jam batas pemesanan habis.
-7. **Auto Pesan Random (Senin–Jumat):**
+7. **Early Order Sebelum Pukul 10 WIB (Senin–Jumat):**
+   - Sesi harian dibuka lebih awal pukul 08:00 WIB (dapat diubah lewat `EARLY_ORDER_OPEN_HOUR`) dengan batas akhir tetap 10:30 WIB.
+   - Anggota yang ada rapat 10:00–siang bisa menitip makan sebelum pukul 10:00 WIB di hari yang sama, masuk ke sesi dan rekap yang sama.
+8. **Auto Pesan Random (Senin–Jumat):**
    - Di halaman Pesan Makan, tiap anggota bisa menyimpan daftar menu favoritnya sendiri dan mengaktifkan auto pesan.
    - Setiap hari kerja, saat sesi harian dibuka, sistem memilih 1 menu secara acak dari daftar tersebut dan memasukkannya sebagai pesanan (catatan `🎲 auto random`, harga dari katalog).
    - Dilewati jika anggota sudah pesan manual di sesi itu; pesanan auto yang dibatalkan tidak dimasukkan ulang.

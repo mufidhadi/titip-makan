@@ -20,10 +20,20 @@ def format_session_announcement(
         
     vendors_str = ", ".join(session.vendor_options) if session.vendor_options else "Bebas / Semua tenant"
     
-    cutoff_str = "Tidak ditentukan"
-    if session.cutoff_at:
-        wib_time = (session.cutoff_at if session.cutoff_at.tzinfo else session.cutoff_at.replace(tzinfo=timezone.utc)).astimezone(timezone(timedelta(hours=7)))
-        cutoff_str = wib_time.strftime("%H:%M WIB")
+    wib = timezone(timedelta(hours=7))
+    cutoff_wib = (
+        (session.cutoff_at if session.cutoff_at.tzinfo else session.cutoff_at.replace(tzinfo=timezone.utc)).astimezone(wib)
+        if session.cutoff_at else None
+    )
+    cutoff_str = cutoff_wib.strftime("%H:%M WIB") if cutoff_wib else "Tidak ditentukan"
+
+    created_wib = (session.created_at if session.created_at.tzinfo else session.created_at.replace(tzinfo=timezone.utc)).astimezone(wib)
+    early_order_section = ""
+    if created_wib.hour < 10 and cutoff_wib and cutoff_wib.hour >= 10:
+        early_order_section = (
+            "• *Early Order:* Pesanan sebelum pukul 10:00 WIB sudah bisa dititip hari ini "
+            "(masuk sesi yang sama, batas akhir " + cutoff_str + ")\n"
+        )
         
     payment_section = f"\n💳 *Info Pembayaran:*\n{session.payment_info}\n" if session.payment_info else ""
     test_header = "🧪 *[TEST LOKAL - NOTIFIKASI KHUSUS MAS MUFID]*\n\n" if is_test else ""
@@ -35,7 +45,8 @@ def format_session_announcement(
         f"• *Judul:* {session.title}\n"
         f"• *Koordinator:* {coordinator_str}\n"
         f"• *Pilihan Warung/Tenant:* {vendors_str}\n"
-        f"• *Batas Waktu Pemesanan:* {cutoff_str}\n\n"
+        f"• *Batas Waktu Pemesanan:* {cutoff_str}\n"
+        f"{early_order_section}\n"
         f"👉 *Klik link berikut untuk titip pesanan:*\n"
         f"{url}\n"
         f"{payment_section}\n"

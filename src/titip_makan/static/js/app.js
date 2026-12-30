@@ -50,6 +50,19 @@ function parseUtcDate(dateStr) {
     return new Date(dateStr);
 }
 
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+function isEarlyOrderWindow(session) {
+    if (!session || session.status !== "OPEN" || !session.created_at) return false;
+    const created = parseUtcDate(session.created_at);
+    if (!created) return false;
+    const createdWib = new Date(created.getTime() + WIB_OFFSET_MS);
+    const nowWib = new Date(Date.now() + WIB_OFFSET_MS);
+    return createdWib.getUTCHours() < 10
+        && nowWib.getUTCHours() < 10
+        && createdWib.toISOString().slice(0, 10) === nowWib.toISOString().slice(0, 10);
+}
+
 function getSavedUsername() {
     return localStorage.getItem("titip_makan_username") || "";
 }
@@ -75,6 +88,12 @@ async function fetchActiveSession() {
         }
 
         currentSession = data;
+        const earlyActive = isEarlyOrderWindow(data);
+        const earlyOrderBadge = document.getElementById("early-order-badge");
+        const earlyOrderNote = document.getElementById("early-order-note");
+        if (earlyOrderBadge) earlyOrderBadge.classList.toggle("hidden", !earlyActive);
+        if (earlyOrderNote) earlyOrderNote.classList.toggle("hidden", !earlyActive);
+
         document.getElementById("no-session-alert").classList.add("hidden");
         document.getElementById("session-banner").classList.remove("hidden");
         document.getElementById("orders-section").classList.remove("hidden");

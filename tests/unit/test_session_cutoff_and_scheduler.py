@@ -81,6 +81,64 @@ async def test_scheduler_idempotent_single_session_per_day(db_session):
     assert s2 is None
 
 @pytest.mark.asyncio
+async def test_scheduler_creates_early_order_session_before_10am(db_session):
+    """Early order: weekday session opens at 08:00 WIB with the same 10:30 WIB cutoff."""
+    mock_notifier = AsyncMock()
+    scheduler = SchedulerService(db_session_factory=lambda: db_session, notifier=mock_notifier)
+
+    # Tuesday 08:00:05 WIB (weekday = 1)
+    fake_tuesday_8am = datetime(2026, 9, 8, 8, 0, 5, tzinfo=WIB)
+    session = await scheduler.check_and_create_daily_session(now_wib=fake_tuesday_8am)
+
+    assert session is not None
+    assert session.status == "OPEN"
+    assert "Selasa" in session.title
+    cutoff_wib = session.cutoff_at.astimezone(WIB)
+    assert (cutoff_wib.hour, cutoff_wib.minute) == (10, 30)
+    mock_notifier.broadcast_session_opened.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_scheduler_skips_before_early_order_open_hour(db_session):
+    scheduler = SchedulerService(db_session_factory=lambda: db_session)
+
+    # Tuesday 07:59 WIB — early window has not started yet
+    assert await scheduler.check_and_create_daily_session(
+        now_wib=datetime(2026, 9, 8, 7, 59, 0, tzinfo=WIB)
+    ) is None
+
+
+@pytest.mark.asyncio
+async def test_scheduler_early_order_single_session_per_day(db_session):
+    scheduler = SchedulerService(db_session_factory=lambda: db_session)
+
+    created = await scheduler.check_and_create_daily_session(
+        now_wib=datetime(2026, 9, 9, 8, 0, 0, tzinfo=WIB)
+    )
+    assert created is not None
+
+    # Repeated ticks across the early window and normal 10:00 window must not create duplicates
+    for hour, minute in [(8, 30), (9, 45), (10, 0), (10, 15), (10, 29)]:
+        assert await scheduler.check_and_create_daily_session(
+            now_wib=datetime(2026, 9, 9, hour, minute, 0, tzinfo=WIB)
+        ) is None
+
+    # After cutoff, no new session is created either
+    assert await scheduler.check_and_create_daily_session(
+        now_wib=datetime(2026, 9, 9, 10, 30, 30, tzinfo=WIB)
+    ) is None
+
+
+@pytest.mark.asyncio
+async def test_scheduler_skips_early_order_on_weekend(db_session):
+    scheduler = SchedulerService(db_session_factory=lambda: db_session)
+
+    assert await scheduler.check_and_create_daily_session(
+        now_wib=datetime(2026, 9, 12, 8, 0, 0, tzinfo=WIB)  # Saturday
+    ) is None
+
+
+@pytest.mark.asyncio
 async def test_create_session_routes_wa_to_personal_in_development(db_session):
     from titip_makan.services.notification_service import NotificationService
     import httpx

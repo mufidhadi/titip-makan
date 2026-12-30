@@ -2,6 +2,7 @@ import asyncio
 import logging
 from datetime import datetime, timezone, timedelta
 from typing import List, Optional, Callable
+from titip_makan.core.config import settings
 from titip_makan.core.database import async_session_factory
 from titip_makan.services.session_service import SessionService
 from titip_makan.services.auto_order_service import AutoOrderService
@@ -38,8 +39,10 @@ class SchedulerService:
         if now.weekday() > 4:
             return None
 
-        # 2. Only run during morning window (10:00 to 10:29 WIB)
-        if not (now.hour == 10 and 0 <= now.minute < 30):
+        # 2. Only run during the early-order window (default 08:00 WIB) until cutoff (10:30 WIB)
+        open_dt = now.replace(hour=settings.early_order_open_hour, minute=0, second=0, microsecond=0)
+        cutoff_dt = now.replace(hour=settings.daily_cutoff_hour, minute=settings.daily_cutoff_minute, second=0, microsecond=0)
+        if not (open_dt <= now < cutoff_dt):
             return None
 
         # 3. Check if session was already created today
@@ -59,12 +62,12 @@ class SchedulerService:
 
         if latest:
             created_wib = (latest.created_at if latest.created_at.tzinfo else latest.created_at.replace(tzinfo=timezone.utc)).astimezone(WIB)
-            if latest.title == title or (created_wib.date() == now.date() and created_wib.hour == 10):
+            if latest.title == title or (created_wib.date() == now.date()):
                 logger.info("Daily session already created for today. Skipping.")
                 return None
 
-        # Calculate cutoff time: 10:30 WIB today
-        cutoff_dt = now.replace(hour=10, minute=30, second=0, microsecond=0)
+        # Calculate cutoff time: 10:30 WIB today (orders before 10:00 are early orders in this session)
+        cutoff_dt = now.replace(hour=settings.daily_cutoff_hour, minute=settings.daily_cutoff_minute, second=0, microsecond=0)
         remaining_seconds = max(60, int((cutoff_dt - now).total_seconds()))
         cutoff_minutes = max(1, remaining_seconds // 60)
         
@@ -78,7 +81,7 @@ class SchedulerService:
             cutoff_at=cutoff_dt
         )
 
-        logger.info(f"Creating automated daily session: {title}")
+        logger.info(f"Creating automated daily session (early order open): {title}")
         new_session = await service.create_session(session_data)
         return new_session
 
